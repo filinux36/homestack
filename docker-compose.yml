@@ -1,13 +1,19 @@
 services:
-  # --- БАЗЫ ДАННЫХ ---
   humhub-db:
-    image: postgres:16-alpine
+    image: mariadb:11
     environment:
-      POSTGRES_DB: humhub
-      POSTGRES_USER: humhub
-      POSTGRES_PASSWORD: ${HUMHUB_DB_PASSWORD}
+      MYSQL_DATABASE: humhub
+      MYSQL_USER: humhub
+      MYSQL_PASSWORD: ${HUMHUB_DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${HUMHUB_DB_PASSWORD}
     volumes:
-      - humhub_db:/var/lib/postgresql/data
+      - humhub_db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mariadb-admin", "ping", "-h", "127.0.0.1", "-u", "root", "-p${HUMHUB_DB_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
     restart: unless-stopped
 
   nextcloud-db:
@@ -19,13 +25,19 @@ services:
       MYSQL_ROOT_PASSWORD: ${NEXTCLOUD_ROOT_PASSWORD}
     volumes:
       - nextcloud_db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mariadb-admin", "ping", "-h", "127.0.0.1", "-u", "root", "-p${NEXTCLOUD_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
     restart: unless-stopped
 
-  # --- ПРИЛОЖЕНИЯ (СОЦСЕТЬ И ХРАНИЛИЩЕ) ---
   humhub:
     image: mriedmann/humhub:latest
     depends_on:
-      - humhub-db
+      humhub-db:
+        condition: service_healthy
     environment:
       HUMHUB_DB_HOST: humhub-db
       HUMHUB_DB_NAME: humhub
@@ -40,7 +52,8 @@ services:
   nextcloud:
     image: nextcloud:29-apache
     depends_on:
-      - nextcloud-db
+      nextcloud-db:
+        condition: service_healthy
     environment:
       MYSQL_HOST: nextcloud-db
       MYSQL_DATABASE: nextcloud
@@ -54,7 +67,6 @@ services:
       - "8081:80"
     restart: unless-stopped
 
-  # --- МОНИТОРИНГ ---
   prometheus:
     image: prom/prometheus:v2.54.1
     volumes:
